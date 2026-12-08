@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TODOリスト</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .line-through { text-decoration: line-through; }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="flex min-h-screen items-center justify-center bg-gray-100 p-4 text-gray-900">
+  <main class="w-full max-w-md rounded-xl bg-white p-5 shadow-lg sm:p-8">
+    <header class="mb-6">
+      <p class="mb-2 text-xs font-bold uppercase tracking-widest text-blue-600">
+        MY TODO
+      </p>
+      <h1 class="text-2xl font-bold">TODOリスト</h1>
+      <p class="mt-2 text-sm text-gray-500">今日やることをひとつずつ。</p>
+    </header>
+
+    <section aria-labelledby="list-heading">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 id="list-heading" class="font-bold">タスク一覧</h2>
+        <p id="taskCount" class="text-sm text-gray-500" aria-live="polite">0件</p>
+      </div>
+
+      <form id="todoForm" class="mb-3 flex flex-col gap-2 sm:flex-row" novalidate>
+        <label for="todoInput" class="sr-only">タスクを入力</label>
+        <input
+          id="todoInput"
+          type="text"
+          maxlength="120"
+          placeholder="タスクを入力..."
+          class="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+        >
+        <button
+          type="submit"
+          class="rounded-lg bg-blue-600 px-4 py-2 font-bold text-white transition hover:bg-blue-700 active:bg-blue-800"
+        >
+          追加
+        </button>
+      </form>
+
+      <p id="inputMessage" class="mb-3 min-h-5 text-sm text-red-600" aria-live="polite"></p>
+
+      <div class="mb-4 grid grid-cols-3 gap-2 text-center">
+        <div class="rounded-lg bg-gray-50 p-2">
+          <p class="text-xs text-gray-500">すべて</p>
+          <p id="totalCount" class="font-bold">0</p>
+        </div>
+        <div class="rounded-lg bg-amber-50 p-2">
+          <p class="text-xs text-amber-700">未完了</p>
+          <p id="remainingCount" class="font-bold text-amber-800">0</p>
+        </div>
+        <div class="rounded-lg bg-green-50 p-2">
+          <p class="text-xs text-green-700">完了</p>
+          <p id="completedCount" class="font-bold text-green-800">0</p>
+        </div>
+      </div>
+
+      <ul id="todoList" class="space-y-2" aria-label="タスク一覧"></ul>
+
+      <p id="emptyMessage" class="rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500">
+        タスクはまだありません。
+      </p>
+
+      <div
+        id="undoNotice"
+        class="mt-4 hidden items-center justify-between gap-3 rounded-lg bg-gray-800 px-3 py-3 text-sm text-white"
+        role="status"
+        aria-live="polite"
+      >
+        <span id="undoMessage">タスクを削除しました。</span>
+        <button
+          id="undoButton"
+          type="button"
+          class="shrink-0 rounded bg-gray-700 px-3 py-2 font-bold hover:bg-gray-600"
+        >
+          元に戻す
+        </button>
+      </div>
+    </section>
+
+    <footer class="mt-5 border-t border-gray-100 pt-4 text-xs leading-relaxed text-gray-500">
+      完了ボタンで打ち消し線を切り替えられます。削除後は「元に戻す」で復元できます。
+      タスクはページを閉じると消えます。
+    </footer>
+  </main>
+
+  <script>
+    // ページに1つだけある要素をIDで取得する
+    const todoForm = document.querySelector("#todoForm");
+    const todoInput = document.querySelector("#todoInput");
+    const todoList = document.querySelector("#todoList");
+    const emptyMessage = document.querySelector("#emptyMessage");
+    const taskCount = document.querySelector("#taskCount");
+    const totalCount = document.querySelector("#totalCount");
+    const remainingCount = document.querySelector("#remainingCount");
+    const completedCount = document.querySelector("#completedCount");
+    const inputMessage = document.querySelector("#inputMessage");
+    const undoNotice = document.querySelector("#undoNotice");
+    const undoMessage = document.querySelector("#undoMessage");
+    const undoButton = document.querySelector("#undoButton");
+
+    // 削除したタスクを取り消せるように記録する
+    const deletedTasks = [];
+
+    function refreshList() {
+      const total = todoList.children.length;
+      const completedButtons = todoList.querySelectorAll(
+        ".complete-button[aria-pressed='true']"
+      );
+      let completed = 0;
+
+      completedButtons.forEach(() => {
+        completed += 1;
+      });
+
+      taskCount.textContent = `${total}件`;
+      totalCount.textContent = total;
+      completedCount.textContent = completed;
+      remainingCount.textContent = total - completed;
+      emptyMessage.classList.toggle("hidden", total > 0);
+    }
+
+    function refreshUndoNotice() {
+      const hasDeletedTasks = deletedTasks.length > 0;
+      undoNotice.classList.toggle("hidden", !hasDeletedTasks);
+      undoNotice.classList.toggle("flex", hasDeletedTasks);
+      undoMessage.textContent = deletedTasks.length > 1
+        ? `削除したタスクが${deletedTasks.length}件あります。`
+        : "タスクを削除しました。";
+    }
+
+    todoForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+
+      const text = todoInput.value.trim();
+
+      if (text === "") {
+        inputMessage.textContent = "タスクを入力してください。";
+        todoInput.focus();
+        return;
+      }
+
+      inputMessage.textContent = "";
+
+      // 新しいli、タスク文字、ボタンを作る
+      const item = document.createElement("li");
+      item.className =
+        "flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2";
+
+      const taskText = document.createElement("span");
+      taskText.className = "task-text min-w-0 flex-1 break-words";
+      taskText.textContent = text;
+
+      const actions = document.createElement("div");
+      actions.className = "flex shrink-0 gap-1";
+
+      const doneButton = document.createElement("button");
+      doneButton.type = "button";
+      doneButton.className =
+        "complete-button rounded px-2 py-1 text-sm text-gray-600 transition hover:bg-blue-50 hover:text-blue-700";
+      doneButton.textContent = "完了";
+      doneButton.setAttribute("aria-pressed", "false");
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className =
+        "rounded px-2 py-1 text-sm text-gray-500 transition hover:bg-red-50 hover:text-red-600";
+      deleteButton.textContent = "削除";
+
+      doneButton.addEventListener("click", () => {
+        // クラス名でタスク文字を取得し、完了状態を切り替える
+        const textElement = item.querySelector(".task-text");
+        const isComplete = textElement.classList.toggle("line-through");
+
+        textElement.classList.toggle("text-gray-400", isComplete);
+        doneButton.textContent = isComplete ? "未完了" : "完了";
+        doneButton.setAttribute("aria-pressed", String(isComplete));
+        refreshList();
+      });
+
+      deleteButton.addEventListener("click", () => {
+        const index = Array.prototype.indexOf.call(todoList.children, item);
+        deletedTasks.push({ item, index });
+        item.remove();
+        refreshList();
+        refreshUndoNotice();
+      });
+
+      actions.appendChild(doneButton);
+      actions.appendChild(deleteButton);
+      item.appendChild(taskText);
+      item.appendChild(actions);
+      todoList.appendChild(item);
+
+      todoInput.value = "";
+      todoInput.focus();
+      refreshList();
+    });
+
+    undoButton.addEventListener("click", () => {
+      const deletedTask = deletedTasks.pop();
+      if (!deletedTask) return;
+
+      const nextItem = todoList.children[deletedTask.index];
+
+      if (nextItem) {
+        todoList.insertBefore(deletedTask.item, nextItem);
+      } else {
+        todoList.appendChild(deletedTask.item);
+      }
+
+      refreshList();
+      refreshUndoNotice();
+    });
+
+    refreshList();
+  </script>
+</body>
+</html>
